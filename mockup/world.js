@@ -468,9 +468,15 @@ export function buildWorld(scene) {
     p.castShadow = false;
   }
   ball(g, 0.12, '#fb7185', 15.3, 0.15, 5.4);
-  for (const [x, z, rot] of [[9.6, 5.2, Math.PI / 2], [9.6, 7.4, Math.PI / 2], [13, 2.3, 0.31]]) {
-    cyl(g, 0.25, 0.22, 0.4, 8, '#475569', x, 0, z);
-    spot('garden', { x, z, rot, action: 'fish', sit: true, seatY: 0.4 });
+  // Seats sit just outside the rock ring and face the water. lure is where the bobber lands.
+  for (const [x, z, rot, lx, lz] of [
+    [14.2, 2.4, 0, 14.2, 4.7],
+    [9.55, 6.2, Math.PI / 2, 12.1, 6.2],
+    [18.7, 6.2, -Math.PI / 2, 16.3, 6.2],
+  ]) {
+    cyl(g, 0.08, 0.1, 0.42, 6, metalMat, x, 0, z);
+    cyl(g, 0.42, 0.42, 0.08, 10, '#b07d4f', x, 0.42, z);
+    spot('garden', { x, z, rot, action: 'fish', sit: true, seatY: 0.5, lure: { x: lx, z: lz } });
   }
 
   // Modern architectural park benches (wood + steel)

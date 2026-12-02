@@ -48,8 +48,8 @@ export function createCursor({ workspace, model, prompt, sessionId, onSession, o
       } catch (e) {
         return { ok: false, error: e.message, quota: QUOTA.test(e.message) };
       }
-      // Rules in .cursor/rules carry the role; the first message repeats them in case rules are not loaded.
-      const body = first ? `${prompt}\n\n---\n\n${text}` : text;
+      // The full role already lives in .cursor/rules. Repeating it made the first turn enormous.
+      const body = first ? `Aturan peran ada di .cursor/rules. Kerja di folder project, jangan branch baru, jangan git push, jangan baca rahasia.\n\n${text}` : text;
       first = false;
       const args = ['-p', '--output-format', 'stream-json', '--trust', '--approve-mcps', '--force', '--resume', sessionId];
       if (model) args.push('--model', model);

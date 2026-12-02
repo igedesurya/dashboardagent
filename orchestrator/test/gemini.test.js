@@ -173,7 +173,7 @@ console.log(JSON.stringify({type:'result', status:'success', stats:{input_tokens
   const first = JSON.parse(r.text);
   assert.equal(first.trust, 'true');
   assert.ok(!first.args.includes('--skip-trust'));
-  assert.deepEqual(first.args.slice(0, 5), ['-p', 'PERAN\n\n---\n\ntugas', '--output-format', 'stream-json', '--approval-mode']);
+  assert.deepEqual(first.args.slice(0, 5), ['-p', 'Aturan peran ada di GEMINI.md. Kerja di folder project, jangan branch baru, jangan git push, jangan baca rahasia.\n\ntugas', '--output-format', 'stream-json', '--approval-mode']);
   assert.ok(first.args.includes('yolo') && first.args.includes('-m') && first.args.includes('gemini-3.8-flash'));
   assert.equal(first.args[first.args.indexOf('--include-directories') + 1], '/a,/b');
   assert.ok(!first.args.includes('--resume'));

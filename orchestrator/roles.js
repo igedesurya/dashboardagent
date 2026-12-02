@@ -14,12 +14,12 @@ export const TOOLS = {
   },
   baca_playbook: {
     roles: ['worker'],
-    description: 'Baca SOP satu pekerjaan. Tanpa nama: daftar playbook yang ada. Dengan nama: langkah dan Proof playbook itu. Panggil ini sebelum mulai mengerjakan.',
+    description: 'Baca SOP satu pekerjaan. Tanpa nama: daftar playbook yang ada. Dengan nama: langkah dan Proof playbook itu. Panggil hanya bila pesan bilang ada playbook.',
     inputSchema: { type: 'object', properties: { nama: { type: 'string', description: 'Nama playbook, misalnya balas-customer. Kosongkan untuk melihat daftar.' } } },
   },
   simpan_playbook: {
     roles: ['worker'],
-    description: 'Tulis atau perbaiki Playbook. Lakukan ini saat pengguna mengoreksi cara kerjamu: perbaiki SOP-nya, jangan hanya minta maaf di chat. Juga saat sebuah pekerjaan baru belum punya playbook.',
+    description: 'Tulis atau perbaiki Playbook saat pengguna mengoreksi cara kerjamu. Jangan membuat playbook sebelum pekerjaan yang diminta selesai.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -93,6 +93,27 @@ export function toolsFor(role, engine) {
 
 function roleInstructions(role, project) {
   const folders = project.folders.map((f) => `- ${f}`).join('\n') || '- (belum ada folder)';
+  if (role === 'worker' && !isSoftware(project)) {
+    return `# Peranmu: pekerja project "${project.name}"
+
+## Folder project
+${folders}
+Kerjakan langsung di folder ini, pada branch yang sedang terbuka. Jangan membuat branch baru dan jangan pindah branch.
+
+## Cara kerja
+- Kerjakan permintaan pengguna langsung pada dokumen. Jangan mengawali dengan playbook, rencana baru, atau eksplorasi folder.
+- Baca hanya file yang disebut pengguna, plus satu file yang memang perlu (rencana, template, atau episode sebelumnya). Lalu tulis.
+- Jangan menulis skrip, jangan menjalankan program, dan jangan memasang paket. Kalau pengguna minta tes atau analisa, baca rencana dan bandingkan dengan draft di jawaban \`lapor\`.
+- Jangan membuat playbook atau mengisi toolbox sebelum dokumen selesai. \`baca_playbook\` hanya bila pesan bilang ada playbook. Kalau pengguna mengatakan hasilmu salah, baru \`simpan_playbook\`.
+- \`tanya_pengguna\` hanya bila satu hal penting belum jelas. Satu pertanyaan, lalu akhiri giliran.
+- \`minta_qa\` wajib bila aturan project menyuruh QA setelah selesai. Playbook tidak boleh membatalkan aturan itu. Setelah memanggil, akhiri giliran.
+- Selesai: \`lapor\` singkat. Sebut file yang ditulis dan hasil ceknya. Jangan menempelkan seluruh naskah di chat.
+
+## Aturan
+- Jangan git push. Jangan buat branch baru dan jangan pindah branch (git checkout -b, git switch -c, git branch nama-baru, dan git checkout nama-branch ditolak). Commit tetap di branch yang sedang terbuka.
+- Jangan membaca file rahasia (.env, kunci, kredensial).
+- Teks jawaban akhirmu tampil di chat dashboard; tulis singkat, dalam bahasa yang dipakai pengguna.`;
+  }
   if (role === 'worker') {
     return `# Peranmu: pekerja project "${project.name}"
 
@@ -152,7 +173,8 @@ function briefBlock(project, role) {
   if (b.jalankan) lines.push(`- Cara menjalankan: ${b.jalankan}`);
   if (b.uji) lines.push(`- Cara menguji: ${b.uji}`);
   if (isSoftware(project) && !b.jalankan && !b.uji) lines.push('- Cara menjalankan dan menguji tidak diisi. Cari sendiri di README, package.json, Makefile, atau skrip yang sudah ada. Jangan tanyakan ini ke pengguna kecuali benar-benar tidak ketemu.');
-  if (b.aturan) lines.push(`- Aturan/konvensi: ${b.aturan}`);
+  if (b.aturan && b.aturan.length > 500) lines.push('- Aturan/konvensi panjang dan sudah berupa dokumen di folder project. Baca file yang disebut pengguna. Jangan bekerja dari cuplikan dan jangan menyalin seluruh aturan ke chat.');
+  else if (b.aturan) lines.push(`- Aturan/konvensi: ${b.aturan}`);
   lines.push('- Jangan menjelajah di luar folder project dan folder kerjamu. Data orchestrator (~/.agent-hq) dan project lain bukan urusanmu dan aksesnya ditolak.');
   if (!isSoftware(project)) {
     lines.push('', '**Project ini BUKAN software.** "Kode" berarti dokumen/naskah di folder project. Tidak ada aplikasi yang dijalankan, tidak ada test otomatis, dan tidak ada paket yang dipasang.');

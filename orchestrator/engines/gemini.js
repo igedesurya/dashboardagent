@@ -132,8 +132,8 @@ export function createGemini({ workspace, model, prompt, sessionId, onSession, o
     async send(text) {
       if (!bin) return { ok: false, error: NOT_FOUND };
       if (!hasBeforeToolHook(workspace)) return { ok: false, error: HOOK_MISSING };
-      // GEMINI.md in the workspace carries the role; the first message repeats it in case it is not loaded.
-      const body = first ? `${prompt}\n\n---\n\n${text}` : text;
+      // GEMINI.md carries the role. Repeating it made the first turn enormous.
+      const body = first ? `Aturan peran ada di GEMINI.md. Kerja di folder project, jangan branch baru, jangan git push, jangan baca rahasia.\n\n${text}` : text;
       first = false;
       const args = ['-p', body, '--output-format', 'stream-json', '--approval-mode', 'yolo'];
       if (model) args.push('-m', model);

@@ -2,7 +2,7 @@
 FROM node:24-alpine
 
 WORKDIR /app
-COPY server.js ./
+COPY server.js activity.js ./
 COPY mockup ./mockup
 
 ENV NODE_ENV=production \

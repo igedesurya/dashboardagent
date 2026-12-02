@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { isShellTool, shellState } from './activity.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'mockup');
 const PORT = +process.env.PORT || 5190;
@@ -66,17 +67,20 @@ function nameFor(id, taken) {
   return nameOf.get(id);
 }
 
-function toolState(name) {
+function toolState(name, input) {
   const t = String(name).toLowerCase().split('__').pop();
+  // Terminal commands: only server work (git push, deploy, docker, builds…) goes to the server room.
+  if (isShellTool(t)) return shellState(input?.command ?? input?.cmd ?? (Array.isArray(input?.args) ? input.args.join(' ') : ''));
   if (/^(askuserquestion|exitplanmode|askquestion|question)$/.test(t)) return 'waiting';
   if (/^(todowrite|todo_write|update_plan|wrap_up)$/.test(t)) return 'thinking';
   if (/^(edit|write|multiedit|notebookedit|strreplace|str_replace|search_replace|edit_file|applypatch|apply_patch|patch|delete|editnotebook)$/.test(t)) return 'coding';
   if (/^(read|read_file|grep|glob|ls|list|webfetch|websearch|fetch|toolsearch|semanticsearch|codebase_search|readlints|get_page_text|read_page)$/.test(t)) return 'reading';
-  return 'running';
+  // Any other tool (browser, MCP, sub-agent…) is desk work, not server work.
+  return 'thinking';
 }
 function describe(name, input) {
   input = input && typeof input === 'object' ? input : {};
-  const state = toolState(name);
+  const state = toolState(name, input);
   const short = String(name).split('__').pop();
   if (state === 'waiting') return /plan/i.test(short) ? 'minta persetujuan rencana' : 'bertanya ke kamu';
   if (state === 'thinking') return 'menyusun rencana';
@@ -160,7 +164,7 @@ function claudeState(info, age) {
   const p = info.pending;
   if (p) {
     if (age > 30 * MIN) return IDLE;
-    let state = toolState(p.name);
+    let state = toolState(p.name, p.input);
     let task = describe(p.name, p.input);
     // Edit/Write selesai dalam sekejap; kalau menggantung, hampir pasti menunggu izin
     if (state === 'coding' && age > 15e3) { state = 'waiting'; task = 'minta izin: ' + task; }
@@ -214,7 +218,7 @@ function parseCursor(file, st) {
 function cursorState(info, age) {
   const l = info.last;
   if (l.kind === 'end') return /error|fail/i.test(l.status) && age < 10 * MIN ? { state: 'error', task: 'giliran gagal', tool: '—' } : IDLE;
-  if (l.kind === 'tool') return age < 2 * MIN ? { state: toolState(l.name), task: describe(l.name, l.input), tool: l.name } : IDLE;
+  if (l.kind === 'tool') return age < 2 * MIN ? { state: toolState(l.name, l.input), task: describe(l.name, l.input), tool: l.name } : IDLE;
   if (l.kind === 'text') return age < 20e3 ? THINK('menulis jawaban') : IDLE;
   return age < 2 * MIN ? THINK() : IDLE;
 }
@@ -311,7 +315,7 @@ function opencodeState(l, err, age) {
   if (err && age < 10 * MIN) return { state: 'error', task: clip(err), tool: '—' };
   if (l.type === 'tool') {
     if (l.status === 'running' || l.status === 'pending') {
-      return age < 30 * MIN ? { state: toolState(l.tool), task: describe(l.tool, l), tool: l.tool } : IDLE;
+      return age < 30 * MIN ? { state: toolState(l.tool, l.input || l), task: describe(l.tool, l), tool: l.tool } : IDLE;
     }
     return age < MIN ? THINK() : IDLE;
   }
@@ -489,7 +493,7 @@ setInterval(() => clients.size && tick(), 3000);
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000);
 
 // ---------- HTTP ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary' };
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(typeof obj === 'string' ? obj : JSON.stringify(obj)); };
 
 http.createServer((req, res) => {

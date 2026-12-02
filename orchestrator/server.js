@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PORT, HOME, DATA, MAX_ACTIVE, ensureDir, loadToken, readJson, writeJson, findBin, clip } from './lib.js';
 import { normalize, classify } from './policy.js';
+import { isShellTool, shellState } from '../activity.js';
 import { isRepo, currentRef } from './git.js';
-import { ROLES, TOOLS, PROJECT_KINDS, instructions, hasBrief } from './roles.js';
+import { ROLES, TOOLS, PROJECT_KINDS, instructions, hasBrief, isSoftware } from './roles.js';
 import { createClaude } from './engines/claude.js';
 import { createCursor, listCursorModels } from './engines/cursor.js';
 import { createGemini, listGeminiModels } from './engines/gemini.js';
@@ -22,6 +23,7 @@ const STALL_MS = 20 * 60 * 1000;
 // Idle agents release their processes after this long; the next turn resumes the same session.
 const IDLE_MS = +process.env.AHQ_IDLE_MIN * 60000 || 5 * 60 * 1000;
 const ENGINES = ['claude', 'opencode', 'cursor', 'gemini'];
+const hhmm = (ts) => new Date(ts).toTimeString().slice(0, 5);
 const DEFAULT_MODEL = { claude: 'sonnet', opencode: 'opencode/deepseek-v4.1-flash-free', cursor: '', gemini: 'auto' };
 
 // ---------------- state ----------------
@@ -281,10 +283,14 @@ function activityFor(name, input = {}) {
     const t = n.includes('tanya') ? 'menyiapkan pertanyaan' : n.includes('tiket') ? 'mengurus tiket' : n.includes('lapor') ? 'menulis laporan' : 'memakai tool tim';
     return { state: 'thinking', task: t, tool: name };
   }
+  // Terminal commands first: only server work (git push, deploy, docker, builds…) goes to the server room.
+  if (isShellTool(n) || /shell|bash|terminal/.test(n)) {
+    const cmd = String(input.command || input.cmd || '');
+    return { state: shellState(cmd), task: clip(input.description || cmd || 'menjalankan perintah', 60), tool: name };
+  }
   const f = input.file_path || input.path || input.filePath || input.pattern || input.query || input.command || '';
   if (/read|grep|glob|ls|list|search|find|fetch/.test(n)) return { state: 'reading', task: clip(`membaca ${path.basename(String(f)) || ''}`, 60), tool: name };
   if (/edit|write|patch|replace|delete/.test(n)) return { state: 'coding', task: clip(`mengedit ${path.basename(String(f))}`, 60), tool: name };
-  if (/shell|bash|terminal|command/.test(n)) return { state: 'running', task: clip(input.command || 'menjalankan perintah', 60), tool: name };
   return { state: 'thinking', task: 'berpikir…', tool: name };
 }
 
@@ -821,7 +827,10 @@ const server = http.createServer(async (req, res) => {
         return bad(400, clip(e.stderr || e.message, 300));
       }
       const where = info.lines.length ? `\n\n[Lokasi kerja — branch yang sedang terbuka]\n${info.lines.join('\n')}` : '';
-      workerFor(pid, 'worker', workerSeat(p)).enqueue(`${text}${where}\n\n${loopIndex(pid)}\nSebelum bekerja, baca playbook yang cocok. Sebelum lapor, centang Proof. Kalau salah, perbaiki playbook-nya.`);
+      const hint = isSoftware(p.meta)
+        ? 'Sebelum bekerja, baca playbook yang cocok. Sebelum lapor, centang Proof. Kalau salah, perbaiki playbook-nya.'
+        : 'Kerjakan langsung di dokumen. Jangan menjalankan program dan jangan membuat playbook dulu. Kalau diminta menguji, bandingkan naskah dengan rencana dengan membaca, lalu lapor.';
+      workerFor(pid, 'worker', workerSeat(p)).enqueue(`${text}${where}\n\n${loopIndex(pid)}\n${hint}`);
       return ok({ ok: true });
     }
     if (action === 'answer' && req.method === 'POST') {
